@@ -3113,5 +3113,121 @@
   addTilt(document.querySelector(".contact"), 3.2);
 })();
 </script>
+<style>
+#soundToggle{position:fixed;right:18px;bottom:18px;z-index:9999;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;border:1px solid rgba(94,231,255,.45);background:rgba(8,12,24,.72);color:#dff6ff;font:600 13px/1 system-ui,sans-serif;letter-spacing:.04em;cursor:pointer;backdrop-filter:blur(12px);box-shadow:0 8px 32px rgba(0,0,0,.45),0 0 18px rgba(94,231,255,.18);transition:transform .2s,border-color .2s}
+#soundToggle:hover{transform:translateY(-2px);border-color:rgba(94,231,255,.9)}
+#soundToggle .bars{display:flex;align-items:flex-end;gap:2px;height:14px}
+#soundToggle .bars i{width:3px;height:4px;border-radius:2px;background:#5ee7ff;transition:height .3s}
+#soundToggle.on .bars i{animation:soundBar 1s ease-in-out infinite alternate}
+#soundToggle.on .bars i:nth-child(2){animation-delay:.25s}#soundToggle.on .bars i:nth-child(3){animation-delay:.5s}#soundToggle.on .bars i:nth-child(4){animation-delay:.15s}
+@keyframes soundBar{from{height:4px}to{height:14px}}
+#soundToggle.pulse{animation:soundPulse 2s ease-in-out infinite}
+@keyframes soundPulse{0%,100%{box-shadow:0 8px 32px rgba(0,0,0,.45),0 0 0 rgba(94,231,255,0)}50%{box-shadow:0 8px 32px rgba(0,0,0,.45),0 0 26px rgba(94,231,255,.55)}}
+</style>
+<button id="soundToggle" class="pulse" aria-pressed="false" aria-label="Toggle ambient sound"><span class="bars"><i></i><i></i><i></i><i></i></span><span id="soundLabel">Sound off</span></button>
+<script>
+(function(){
+"use strict";
+var btn=document.getElementById("soundToggle"),label=document.getElementById("soundLabel");
+var ctx=null,master=null,musicGain=null,on=false,chordTimer=null,pluckTimer=null,step=0,lastTick=0;
+// Am9 - Fmaj7 - Cmaj9 - G6 : cinematic, spacious
+var CHORDS=[[110,164.81,261.63,493.88],[87.31,174.61,220,329.63],[130.81,196,246.94,392],[98,146.83,246.94,440]];
+var SCALE=[440,523.25,587.33,659.25,783.99,880,1046.5];
+function makeCtx(){
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  master=ctx.createGain();master.gain.value=0;
+  var comp=ctx.createDynamicsCompressor();
+  master.connect(comp);comp.connect(ctx.destination);
+  musicGain=ctx.createGain();musicGain.gain.value=.9;musicGain.connect(master);
+  // echo space
+  var delay=ctx.createDelay(1);delay.delayTime.value=.42;
+  var fb=ctx.createGain();fb.gain.value=.38;
+  var wet=ctx.createGain();wet.gain.value=.35;
+  delay.connect(fb);fb.connect(delay);delay.connect(wet);wet.connect(musicGain);
+  ctx._echo=delay;
+}
+function pad(freqs){
+  var t=ctx.currentTime;
+  freqs.forEach(function(f,i){
+    var o=ctx.createOscillator();o.type=i===0?"sine":"triangle";o.frequency.value=f;
+    var o2=ctx.createOscillator();o2.type="sine";o2.frequency.value=f*1.003;
+    var flt=ctx.createBiquadFilter();flt.type="lowpass";flt.Q.value=.6;
+    flt.frequency.setValueAtTime(320,t);flt.frequency.linearRampToValueAtTime(900,t+4);flt.frequency.linearRampToValueAtTime(340,t+8);
+    var g=ctx.createGain();g.gain.setValueAtTime(0,t);
+    var peak=i===0?.16:.055;
+    g.gain.linearRampToValueAtTime(peak,t+2.4);g.gain.setValueAtTime(peak,t+5.6);g.gain.linearRampToValueAtTime(0,t+8.4);
+    o.connect(flt);o2.connect(flt);flt.connect(g);g.connect(musicGain);
+    o.start(t);o2.start(t);o.stop(t+8.6);o2.stop(t+8.6);
+  });
+}
+function pluck(){
+  if(!on)return;
+  if(Math.random()<.78){
+    var t=ctx.currentTime,f=SCALE[Math.floor(Math.random()*SCALE.length)];
+    var o=ctx.createOscillator();o.type="sine";o.frequency.value=f;
+    var g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.07,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+2.2);
+    o.connect(g);g.connect(musicGain);g.connect(ctx._echo);o.start(t);o.stop(t+2.3);
+  }
+  pluckTimer=setTimeout(pluck,900+Math.random()*1900);
+}
+function tick(freq,dur,vol,type){
+  if(!on||!ctx)return;var now=performance.now();if(now-lastTick<70)return;lastTick=now;
+  var t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();
+  o.type=type||"sine";o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(freq*1.6,t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.02);
+}
+function whoosh(){
+  if(!on||!ctx)return;var t=ctx.currentTime,len=ctx.sampleRate*.5,buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);
+  for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+  var src=ctx.createBufferSource();src.buffer=buf;
+  var flt=ctx.createBiquadFilter();flt.type="bandpass";flt.Q.value=1.4;
+  flt.frequency.setValueAtTime(300,t);flt.frequency.exponentialRampToValueAtTime(2400,t+.35);
+  var g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.12);g.gain.linearRampToValueAtTime(0,t+.5);
+  src.connect(flt);flt.connect(g);g.connect(master);src.start(t);
+}
+function start(){
+  if(!ctx)makeCtx();
+  ctx.resume();on=true;
+  master.gain.cancelScheduledValues(ctx.currentTime);
+  master.gain.linearRampToValueAtTime(.85,ctx.currentTime+1.6);
+  pad(CHORDS[step%CHORDS.length]);step++;
+  chordTimer=setInterval(function(){if(on){pad(CHORDS[step%CHORDS.length]);step++;}},8000);
+  pluck();
+  btn.classList.add("on");btn.classList.remove("pulse");btn.setAttribute("aria-pressed","true");label.textContent="Sound on";
+  try{localStorage.setItem("portfolio-sound","on")}catch(e){}
+}
+function stop(){
+  on=false;clearInterval(chordTimer);clearTimeout(pluckTimer);
+  if(ctx&&master)master.gain.linearRampToValueAtTime(0,ctx.currentTime+.7);
+  btn.classList.remove("on");btn.setAttribute("aria-pressed","false");label.textContent="Sound off";
+  try{localStorage.setItem("portfolio-sound","off")}catch(e){}
+}
+btn.addEventListener("click",function(){on?stop():start();if(on)tick(660,.18,.08);});
+// UI sound design
+document.addEventListener("pointerover",function(e){
+  if(e.target.closest&&e.target.closest(".card,button,a,.chip"))tick(1180,.07,.018,"triangle");
+});
+document.addEventListener("click",function(e){
+  if(e.target===btn||btn.contains(e.target))return;
+  if(e.target.closest&&e.target.closest(".card"))whoosh();
+  else if(e.target.closest&&e.target.closest("button,a,.chip"))tick(520,.16,.06);
+});
+// duck the ambience while a project video with sound is playing
+document.addEventListener("play",function(e){
+  if(on&&musicGain&&e.target.tagName==="VIDEO"&&!e.target.muted)musicGain.gain.linearRampToValueAtTime(.22,ctx.currentTime+.6);
+},true);
+document.addEventListener("pause",function(e){
+  if(on&&musicGain&&e.target.tagName==="VIDEO")musicGain.gain.linearRampToValueAtTime(.9,ctx.currentTime+.8);
+},true);
+// if the visitor chose sound last time, resume on first interaction (browser autoplay rules)
+try{
+  if(localStorage.getItem("portfolio-sound")==="on"){
+    var resume=function(){if(!on)start();removeEventListener("pointerdown",resume);removeEventListener("keydown",resume);};
+    addEventListener("pointerdown",resume);addEventListener("keydown",resume);
+  }
+}catch(e){}
+})();
+</script>
 </body>
 </html>
