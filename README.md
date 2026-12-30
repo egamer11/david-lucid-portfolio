@@ -1,7 +1,11 @@
-# David Lucid Oduola — Portfolio
+# David Lucid | Portfolio
 
-Game developer & interactive solutions provider: Unreal Engine, Unity, Godot, Minecraft, Roblox, real-time VFX, 3D characters and animation. Fully remote, Canada-based.
+Independent game developer and interactive creator. I build worlds you can play, mainly in Unreal Engine and Godot, with Unity, real-time VFX, 3D environments, UI/UX and game trailers.
 
-This repository hosts my portfolio website (deployed on Vercel and GitHub Pages). Project videos are stored as base64 text and decoded in the browser, so the site stays a simple static deploy.
+Available for remote opportunities worldwide.
 
-Community: https://discord.gg/qszncNYTt3 · https://discord.gg/b3mVDpUq7g
+Live site: https://david-lucid-portfolio.vercel.app
+CV: https://david-lucid-portfolio.vercel.app/cv.html
+Discord: https://discord.gg/qszncNYTt3
+
+Project videos are stored as base64 text and decoded in the browser, so the site stays a simple static deploy on Vercel and GitHub Pages.
